@@ -11,4 +11,6 @@ CREATE TABLE [dbo].[Declarations]
     CONSTRAINT [PK_Declarations] PRIMARY KEY CLUSTERED ([Id])
 );
 
+GO
+
 CREATE NONCLUSTERED INDEX [IX_Declarations_EmpRef] ON [dbo].[Declarations] ([EmpRef]);

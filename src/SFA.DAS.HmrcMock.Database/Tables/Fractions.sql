@@ -8,4 +8,6 @@ CREATE TABLE [dbo].[Fractions]
     CONSTRAINT [PK_Fractions] PRIMARY KEY CLUSTERED ([Id])
 );
 
+GO
+
 CREATE NONCLUSTERED INDEX [IX_Fractions_EmpRef] ON [dbo].[Fractions] ([EmpRef]);

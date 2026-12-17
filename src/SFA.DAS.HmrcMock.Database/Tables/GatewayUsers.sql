@@ -8,4 +8,6 @@ CREATE TABLE [dbo].[GatewayUsers]
     CONSTRAINT [PK_GatewayUsers] PRIMARY KEY CLUSTERED ([GatewayId])
 );
 
+GO
+
 CREATE NONCLUSTERED INDEX [IX_GatewayUsers_EmpRef] ON [dbo].[GatewayUsers] ([EmpRef]);
