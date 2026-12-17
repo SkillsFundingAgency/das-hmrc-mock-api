@@ -16,7 +16,7 @@ builder.Services.AddConfigurationOptions(rootConfiguration);
 
 builder.Services.Configure<IISServerOptions>(options => { options.AutomaticAuthentication = false; });
 
-builder.Services.AddServiceRegistration();
+builder.Services.AddServiceRegistration(hmrcMockConfiguration!.DatabaseType);
 
 builder.Services.AddHealthChecks();
 
@@ -25,7 +25,6 @@ builder.Services.AddHealthChecks();
 
 builder.Services.AddDasDistributedMemoryCache(hmrcMockConfiguration!);
 
-// Add the custom AllowAnonymousFilter to the services
 builder.Services.AddScoped<AllowAnonymousFilter>();
 
 builder.Services.Configure<RouteOptions>(options =>
@@ -62,7 +61,6 @@ app.UseRouting();
 
 app.UseEndpoints(endpointBuilder =>
 {
-    // Map API controllers
     endpointBuilder.MapControllers();
 
     endpointBuilder.MapControllerRoute(

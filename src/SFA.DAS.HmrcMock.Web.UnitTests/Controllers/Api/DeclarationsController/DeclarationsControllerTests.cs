@@ -1,178 +1,92 @@
-﻿using AutoFixture.NUnit3;
-using FluentAssertions;
+﻿using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using NUnit.Framework;
+using SFA.DAS.HmrcMock.Application.Handlers.GetLevyDeclarations;
 using SFA.DAS.HmrcMock.Application.Services;
 using SFA.DAS.HmrcMock.Web.Controllers.API;
-using SFA.DAS.Testing.AutoFixture;
 
 namespace SFA.DAS.HmrcMock.Web.UnitTests.Controllers.Api;
 
 public class DeclarationsControllerTests
 {
     private const string TestEmpRef = "123/ABC";
-    
-    [Test, MoqAutoData]
-    public async Task LevyDeclarations_ShouldReturnBadRequest_WhenNoAuthorizationHeader(
-        [Frozen] Mock<IAuthRecordService> authRecordService,
-        [Frozen] Mock<IGatewayUserService> gatewayUserService,
-        [Greedy] DeclarationsController controller)
+
+    [Test]
+    public async Task LevyDeclarations_ShouldReturnBadRequest_WhenHandlerReturnsNull()
     {
-        // Arrange
-        var httpContext = new DefaultHttpContext();
-        controller.ControllerContext = new ControllerContext
-        {
-            HttpContext = httpContext
-        };
+        var handler = new Mock<IGetLevyDeclarationsHandler>();
+        handler.Setup(h => h.HandleAsync(It.IsAny<string?>(), TestEmpRef, null, null))
+            .ReturnsAsync((LevyDeclarationResponse?)null);
 
-        // Act
-        var result = await controller.LevyDeclarations(TestEmpRef, null, null);
+        var controller = CreateController("Bearer testToken");
 
-        // Assert
+        var result = await controller.LevyDeclarations(TestEmpRef, null, null, handler.Object);
+
         result.Should().BeOfType<BadRequestResult>();
-        authRecordService.VerifyNoOtherCalls();
-        gatewayUserService.VerifyNoOtherCalls();
     }
-    
-    [Test, MoqAutoData]
-    public async Task LevyDeclarations_ShouldReturnBadRequest_WhenEmpty_AuthorizationHeader(
-        [Frozen] Mock<IAuthRecordService> authRecordService,
-        [Frozen] Mock<IGatewayUserService> gatewayUserService,
-        [Greedy] DeclarationsController controller)
+
+    [Test]
+    public async Task LevyDeclarations_ShouldPassNoToken_WhenAuthorizationHeaderIsMissing()
     {
-        // Arrange
-        var httpContext = new DefaultHttpContext();
-        controller.ControllerContext = new ControllerContext
-        {
-            HttpContext = httpContext
-        };
+        var handler = new Mock<IGetLevyDeclarationsHandler>();
+        handler.Setup(h => h.HandleAsync(null, TestEmpRef, null, null))
+            .ReturnsAsync((LevyDeclarationResponse?)null)
+            .Verifiable();
 
-        httpContext.Request.Headers.Authorization = string.Empty;
-        
-        // Act
-        var result = await controller.LevyDeclarations(TestEmpRef, null, null);
+        var controller = CreateController(authorization: null);
 
-        // Assert
+        var result = await controller.LevyDeclarations(TestEmpRef, null, null, handler.Object);
+
         result.Should().BeOfType<BadRequestResult>();
-        authRecordService.VerifyNoOtherCalls();
-        gatewayUserService.VerifyNoOtherCalls();
+        handler.Verify();
     }
-    
-    [Test, MoqAutoData]
-    public async Task LevyDeclarations_ShouldReturnBadRequest_WhenUserIsNotFound(
-        [Frozen] Mock<IAuthRecordService> authRecordService,
-        [Frozen] Mock<IGatewayUserService> gatewayUserService,
-        [Greedy] DeclarationsController controller)
+
+    [Test]
+    public async Task LevyDeclarations_ShouldReturnOk_WhenHandlerReturnsAnEmptyList()
     {
-        // Arrange
-        SetUpControllerContextWithAuthHeader(controller, authRecordService, gatewayUserService);
+        var empty = new LevyDeclarationResponse { EmpRef = TestEmpRef, Declarations = [] };
+        var handler = new Mock<IGetLevyDeclarationsHandler>();
+        handler.Setup(h => h.HandleAsync(It.IsAny<string?>(), TestEmpRef, null, null)).ReturnsAsync(empty);
 
-        // Act
-        var result = await controller.LevyDeclarations(TestEmpRef, null, null);
+        var controller = CreateController("Bearer testToken");
 
-        // Assert
-        result.Should().BeOfType<BadRequestResult>();
-        authRecordService.Verify();
-        authRecordService.VerifyNoOtherCalls();
-        gatewayUserService.Verify();
-        gatewayUserService.VerifyNoOtherCalls();
+        var result = await controller.LevyDeclarations(TestEmpRef, null, null, handler.Object);
+
+        var ok = result.Should().BeOfType<OkObjectResult>().Subject;
+        ok.Value.Should().BeSameAs(empty);
+        empty.Declarations.Should().BeEmpty();
     }
-    
-    [Test, MoqAutoData]
-    public async Task LevyDeclarations_ShouldReturnNotFound_WhenNoDeclarationsForEmpRef(
-        [Frozen] Mock<IAuthRecordService> authRecordService,
-        [Frozen] Mock<IGatewayUserService> gatewayUserService,
-        [Frozen] Mock<ILevyDeclarationService> levyDeclarationsService,
-        [Greedy] DeclarationsController controller)
+
+    [Test]
+    public async Task LevyDeclarations_ShouldDecodeEmpRefAndPassDates()
     {
-        // Arrange
-        var testUser = new GatewayUserResponse { Empref = TestEmpRef };
-        SetUpControllerContextWithAuthHeader(controller, authRecordService, gatewayUserService, testUser);
-        levyDeclarationsService
-            .Setup(x => x.GetByEmpRef(TestEmpRef))
-            .ReturnsAsync((LevyDeclarationResponse)null)
+        var from = new DateTime(2024, 1, 1);
+        var to = new DateTime(2025, 1, 1);
+        var handler = new Mock<IGetLevyDeclarationsHandler>();
+        handler.Setup(h => h.HandleAsync("testToken", "123/ABC", from, to))
+            .ReturnsAsync(new LevyDeclarationResponse { EmpRef = "123/ABC", Declarations = [] })
             .Verifiable();
 
-        // Act
-        var result = await controller.LevyDeclarations(TestEmpRef, null, null);
+        var controller = CreateController("Bearer testToken");
 
-        // Assert
-        result.Should().BeOfType<NotFoundResult>();
-        levyDeclarationsService.Verify();
-        levyDeclarationsService.VerifyNoOtherCalls();
+        await controller.LevyDeclarations("123%2FABC", from, to, handler.Object);
+
+        handler.Verify();
     }
-    
-    [Test, MoqAutoData]
-    public async Task LevyDeclarations_ShouldReturnOrderedResponse_WhenDeclarationsForEmpRef(
-        [Frozen] Mock<IAuthRecordService> authRecordService,
-        [Frozen] Mock<IGatewayUserService> gatewayUserService,
-        [Frozen] Mock<ILevyDeclarationService> levyDeclarationsService,
-        [Greedy] DeclarationsController controller)
+
+    private static DeclarationsController CreateController(string? authorization)
     {
-        // Arrange
-        var testDeclarations = new LevyDeclarationResponse
-        {
-            Declarations =
-            [
-                new DeclarationResponse
-                {
-                    DeclarationId = 1,
-                    LevyAllowanceForFullYear = 15000,
-                    LevyDueYTD = 100,
-                    PayrollPeriod = new()
-                    {
-                        Year = "24-25",
-                        Month = 9
-                    }
-                }
-            ]
-        };
-        
-        var testUser = new GatewayUserResponse { Empref = TestEmpRef };
-        SetUpControllerContextWithAuthHeader(controller, authRecordService, gatewayUserService, testUser);
-        levyDeclarationsService
-            .Setup(x => x.GetByEmpRef(TestEmpRef))
-            .ReturnsAsync(testDeclarations)
-            .Verifiable();
-
-        // Act
-        var result = await controller.LevyDeclarations(TestEmpRef, new DateTime(2024, 1, 1), new DateTime(2025, 1, 1));
-
-        // Assert
-        var okResult = result.Should().BeOfType<OkObjectResult>();
-        okResult.Subject.Value.Should().BeEquivalentTo(testDeclarations);
-        
-        levyDeclarationsService.Verify();
-        levyDeclarationsService.VerifyNoOtherCalls();
-    }
-    
-    private static void SetUpControllerContextWithAuthHeader(
-        DeclarationsController controller,
-        Mock<IAuthRecordService> authRecordService,
-        Mock<IGatewayUserService> gatewayUserService,
-        GatewayUserResponse? gatewayUserResponse = null)
-    {
-        const string testAuthHeader = "Bearer testToken";
-        const string testGatewayId = "testGatewayId";
-
         var httpContext = new DefaultHttpContext();
-        controller.ControllerContext = new ControllerContext
+        if (authorization != null)
         {
-            HttpContext = httpContext
-        };
-        
-        controller.HttpContext.Request.Headers.Authorization = testAuthHeader;
-        
-        authRecordService
-            .Setup(service => service.Find("testToken"))
-            .ReturnsAsync(new AuthRecord { GatewayId = testGatewayId })
-            .Verifiable();
+            httpContext.Request.Headers.Authorization = authorization;
+        }
 
-        gatewayUserService
-            .Setup(service => service.GetByGatewayIdAsync(testGatewayId))
-            .ReturnsAsync(gatewayUserResponse)
-            .Verifiable();
+        return new DeclarationsController
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
     }
 }

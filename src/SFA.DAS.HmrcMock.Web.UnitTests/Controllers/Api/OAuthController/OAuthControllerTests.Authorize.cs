@@ -3,6 +3,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using NUnit.Framework;
+using SFA.DAS.HmrcMock.Application.Handlers.OAuth;
 using SFA.DAS.HmrcMock.Application.Services;
 using SFA.DAS.HmrcMock.Web.Controllers.API;
 using SFA.DAS.Testing.AutoFixture;
@@ -15,34 +16,32 @@ public partial class OAuthControllerTests
     public async Task Authorize_ShouldReturnBadRequest_WhenNoMatchingClient(
         [Frozen] Mock<IClientService> clientService,
         [Frozen] Mock<IScopeService> scopeService,
+        [Greedy] AuthorizeHandler handler,
         [Greedy] OAuthController controller)
     {
-        // Arrange
         const string scopeName = "Apprenticeship:Levy";
         const string clientId = "bad-client-id";
-        
+
         clientService
             .Setup(x => x.GetById(clientId))
             .ReturnsAsync((Application.Services.Application)null)
             .Verifiable();
-        
-        // Act
-        var result = await controller.Authorize(scopeName, clientId, null);
 
-        // Assert
+        var result = await controller.Authorize(scopeName, clientId, null, handler);
+
         result.Should().BeOfType<BadRequestObjectResult>();
         clientService.Verify();
         clientService.VerifyNoOtherCalls();
         scopeService.VerifyNoOtherCalls();
     }
-    
+
     [Test, MoqAutoData]
     public async Task Authorize_ShouldReturnBadRequest_WhenNoMatchingScope(
         [Frozen] Mock<IClientService> clientService,
         [Frozen] Mock<IScopeService> scopeService,
+        [Greedy] AuthorizeHandler handler,
         [Greedy] OAuthController controller)
     {
-        // Arrange
         const string scopeName = "bad-scope";
         const string clientId = "good-client-id";
         var application = new Application.Services.Application
@@ -52,7 +51,7 @@ public partial class OAuthControllerTests
             ClientSecret = "super-secret",
             PrivilegedAccess = true
         };
-        
+
         clientService
             .Setup(x => x.GetById(clientId))
             .ReturnsAsync(application)
@@ -62,26 +61,24 @@ public partial class OAuthControllerTests
             .Setup(x => x.GetByName(scopeName))
             .ReturnsAsync((Scope)null)
             .Verifiable();
-        
-        // Act
-        var result = await controller.Authorize(scopeName, clientId, null);
 
-        // Assert
+        var result = await controller.Authorize(scopeName, clientId, null, handler);
+
         result.Should().BeOfType<BadRequestObjectResult>();
         clientService.Verify();
         clientService.VerifyNoOtherCalls();
         scopeService.Verify();
         scopeService.VerifyNoOtherCalls();
     }
-    
+
     [Test, MoqAutoData]
     public async Task Authorize_ShouldCreateAuthRequest_WhenMatchingScopeAndClient(
         [Frozen] Mock<IClientService> clientService,
         [Frozen] Mock<IScopeService> scopeService,
         [Frozen] Mock<IAuthRequestService> authRequestService,
+        [Greedy] AuthorizeHandler handler,
         [Greedy] OAuthController controller)
     {
-        // Arrange
         const string scopeName = "good-scope";
         const string clientId = "good-client-id";
         const string redirectUri = "redirect/to/here";
@@ -97,7 +94,7 @@ public partial class OAuthControllerTests
         {
             Name = scopeName
         };
-        
+
         clientService
             .Setup(x => x.GetById(clientId))
             .ReturnsAsync(application)
@@ -107,13 +104,11 @@ public partial class OAuthControllerTests
             .Setup(x => x.GetByName(scopeName))
             .ReturnsAsync(scope)
             .Verifiable();
-        
-        // Act
-        var result = await controller.Authorize(scopeName, clientId, redirectUri);
 
-        // Assert
+        var result = await controller.Authorize(scopeName, clientId, redirectUri, handler);
+
         result.Should().BeOfType<RedirectResult>();
-        authRequestService.Verify(x => x.Save(It.Is<AuthRequest>(y => y.Scope == scopeName 
+        authRequestService.Verify(x => x.Save(It.Is<AuthRequest>(y => y.Scope == scopeName
                                                                       && y.ClientId == clientId
                                                                       && y.RedirectUri == redirectUri)));
     }

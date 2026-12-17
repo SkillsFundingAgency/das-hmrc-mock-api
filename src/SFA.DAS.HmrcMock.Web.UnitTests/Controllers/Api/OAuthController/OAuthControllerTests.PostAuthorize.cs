@@ -3,6 +3,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using NUnit.Framework;
+using SFA.DAS.HmrcMock.Application.Handlers.OAuth;
 using SFA.DAS.HmrcMock.Application.Services;
 using SFA.DAS.HmrcMock.Web.Controllers.API;
 using SFA.DAS.Testing.AutoFixture;
@@ -16,9 +17,9 @@ public partial class OAuthControllerTests
         [Frozen] Mock<IClientService> clientService,
         [Frozen] Mock<IScopeService> scopeService,
         [Frozen] Mock<IAuthRequestService> authRequestService,
+        [Greedy] AuthorizeHandler handler,
         [Greedy] OAuthController controller)
     {
-        // Arrange
         const string scopeName = "bad-scope";
         const string clientId = "good-client-id";
         const string redirectUri = "redirect/to/here";
@@ -50,13 +51,11 @@ public partial class OAuthControllerTests
             .Setup(x => x.GetByName(scopeName))
             .ReturnsAsync(scope)
             .Verifiable();
-        
-        // Act
-        var result = await controller.AuthorizePost(postParams);
 
-        // Assert
+        var result = await controller.AuthorizePost(postParams, handler);
+
         result.Should().BeOfType<RedirectResult>();
-        authRequestService.Verify(x => x.Save(It.Is<AuthRequest>(y => y.Scope == scopeName 
+        authRequestService.Verify(x => x.Save(It.Is<AuthRequest>(y => y.Scope == scopeName
                                                                       && y.ClientId == clientId
                                                                       && y.RedirectUri == redirectUri)));
     }
